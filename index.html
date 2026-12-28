@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Company Filings Story — Trust-First Summary</title>
+  <meta
+    name="description"
+    content="Turns corporate filings JSON into a clear one-minute story with transparent missing data, corrections, conflicts, and assumptions."
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Sticky Corporate Top Bar -->
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <svg class="brand-mark" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+          <rect width="24" height="24" rx="4" fill="#111827" />
+          <path d="M6.5 8h11M6.5 12h7.5M6.5 16h4.5" stroke="#FFFFFF" stroke-width="1.9" stroke-linecap="square" />
+          <rect x="14.5" y="14.5" width="3" height="3" fill="#1D4ED8" />
+        </svg>
+        <div class="brand-text">
+          <span class="brand-name">FileSure Brief</span>
+          <span class="brand-sub">Corporate Filings Summary</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="themeToggleBtn" class="btn btn-ghost theme-toggle" type="button" aria-pressed="false" aria-label="Toggle dark mode">
+          <span id="themeIcon" aria-hidden="true">☾</span>
+          <span id="themeLabel">Dark</span>
+        </button>
+        <button id="toggleUploadBtn" class="btn btn-ghost" type="button" aria-expanded="false" aria-controls="uploadSection">
+          Load JSON
+        </button>
+        <button id="openAuditBtn" class="btn btn-primary" type="button" aria-haspopup="dialog" aria-controls="auditDrawer">
+          Audit Log
+          <span id="auditBadge" class="badge-count" aria-label="issue count">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Collapsible JSON Upload / Edge-Case Panel -->
+    <section id="uploadSection" class="card upload-panel hidden" aria-label="Upload or paste filings JSON">
+      <div class="upload-header">
+        <div>
+          <h2 class="section-title-sm">Load a filings JSON file</h2>
+          <p class="muted-sm">All analysis runs locally in your browser. Nothing is uploaded to a server.</p>
+        </div>
+        <button id="closeUploadBtn" class="icon-btn" type="button" aria-label="Close upload panel">×</button>
+      </div>
+
+      <div class="upload-grid">
+        <label class="dropzone" for="jsonFileInput">
+          <input id="jsonFileInput" type="file" accept=".json,application/json,text/plain" />
+          <span class="dropzone-title">Drop a <code>.json</code> file or click to browse</span>
+          <span class="dropzone-sub">Handles empty, invalid, partial, and very long files safely</span>
+        </label>
+
+        <div class="paste-box">
+          <label for="jsonPasteInput" class="sr-only">Paste filings JSON</label>
+          <textarea
+            id="jsonPasteInput"
+            rows="4"
+            placeholder='Paste filings JSON here (e.g., { "company": "...", "filings": [...] })'
+          ></textarea>
+          <div class="paste-actions">
+            <button id="analyzePasteBtn" class="btn btn-primary btn-sm" type="button">Analyze JSON</button>
+            <button id="loadSampleBtn" class="btn btn-secondary btn-sm" type="button">Reset to sample</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="edge-presets">
+        <span class="muted-xs">Quick edge-case checks:</span>
+        <button class="chip-btn" type="button" data-preset="empty">Empty file</button>
+        <button class="chip-btn" type="button" data-preset="no-filings">Empty filings list</button>
+        <button class="chip-btn" type="button" data-preset="bad-json">Malformed JSON</button>
+        <button class="chip-btn" type="button" data-preset="partial">Corrupt + valid rows</button>
+        <button class="chip-btn" type="button" data-preset="long-text">Very long text</button>
+      </div>
+    </section>
+
+    <!-- Status / Error / Warning Banner (shown on empty/wrong/long inputs) -->
+    <div id="statusBanner" class="status-banner hidden" role="alert"></div>
+
+    <!-- Main Report Content -->
+    <div id="reportRoot">
+      <!-- Hero / 1-Minute Story -->
+      <section class="card hero-card">
+        <div class="hero-top">
+          <div class="hero-title-block">
+            <div class="eyebrow">Corporate Filings Brief</div>
+            <h1 id="companyName" class="company-title">Loading company…</h1>
+            <p id="datasetNote" class="dataset-note hidden"></p>
+          </div>
+          <div id="heroMeta" class="hero-meta"></div>
+        </div>
+
+        <div id="storySummary" class="story-summary"></div>
+
+        <div id="kpiGrid" class="kpi-grid"></div>
+      </section>
+
+      <!-- Critical Findings Callout Strip -->
+      <section id="highlightsStrip" class="highlights-strip hidden" aria-label="Key data quality findings"></section>
+
+      <!-- Charts -->
+      <section class="charts-grid" aria-label="Financial charts">
+        <div class="card chart-card">
+          <div class="chart-head">
+            <div>
+              <h2 class="section-title">Annual Revenue</h2>
+              <p class="muted-sm">Auto-formatted in lakh or crore. Gaps stay empty.</p>
+            </div>
+            <div class="chart-legend">
+              <span class="legend-item"><span class="swatch swatch-rev"></span>Verified</span>
+              <span class="legend-item"><span class="swatch swatch-flagged"></span>Likely, unconfirmed</span>
+              <span class="legend-item"><span class="swatch swatch-missing"></span>Missing</span>
+            </div>
+          </div>
+          <div id="revenueChart" class="chart-wrap"></div>
+        </div>
+
+        <div class="card chart-card">
+          <div class="chart-head">
+            <div>
+              <h2 class="section-title">Annual Profit &amp; Loss</h2>
+              <p class="muted-sm">
+                <span class="trend-up">↑ Profit</span> above zero ·
+                <span class="trend-down">↓ Loss</span> below zero
+              </p>
+            </div>
+            <div class="chart-legend">
+              <span class="legend-item"><span class="swatch swatch-pos"></span>Profit</span>
+              <span class="legend-item"><span class="swatch swatch-neg"></span>Loss</span>
+              <span class="legend-item"><span class="swatch swatch-flagged"></span>Unconfirmed</span>
+            </div>
+          </div>
+          <div id="profitChart" class="chart-wrap"></div>
+        </div>
+      </section>
+
+      <!-- Year-by-Year Financial Table -->
+      <section class="card">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">Year-by-Year Breakdown</h2>
+            <p class="muted-sm">
+              Click any year row to expand raw filing details, assumptions, and superseded records.
+            </p>
+          </div>
+          <button id="tableAuditBtn" class="btn btn-secondary btn-sm" type="button">
+            Review Audit Notes
+          </button>
+        </div>
+
+        <div class="table-scroll">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Financial Year</th>
+                <th class="num">Revenue</th>
+                <th class="num">Profit / Loss</th>
+                <th class="num">YoY Change</th>
+                <th class="num">Shareholders</th>
+                <th>Filing &amp; Notes</th>
+              </tr>
+            </thead>
+            <tbody id="yearsTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Corporate Events Timeline -->
+      <section class="card">
+        <div class="section-header">
+          <div>
+            <h2 class="section-title">Corporate Events Timeline</h2>
+            <p class="muted-sm">
+              Sorted strictly by filed date. Date conflicts are preserved as filed and flagged in red.
+            </p>
+          </div>
+        </div>
+        <ol id="eventsTimeline" class="events-timeline"></ol>
+      </section>
+    </div>
+
+    <!-- Empty State -->
+    <section id="emptyState" class="card empty-state hidden">
+      <h2 class="section-title">No filings to display</h2>
+      <p id="emptyStateText" class="muted-sm">Load a valid filings JSON file to generate the one-minute summary.</p>
+      <div class="empty-actions">
+        <button id="emptyLoadSampleBtn" class="btn btn-primary" type="button">Load sample filings.json</button>
+        <button id="emptyOpenUploadBtn" class="btn btn-secondary" type="button">Paste or upload JSON</button>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>Filings Story · Static client-side audit summary. Numbers are never silently changed or invented.</span>
+      <span id="footerStats"></span>
+    </div>
+  </footer>
+
+  <!-- Interactive Chart Tooltip -->
+  <div id="chartTooltip" class="chart-tooltip hidden" role="tooltip"></div>
+
+  <!-- Slide-Over Audit & Issues Drawer -->
+  <div id="drawerBackdrop" class="drawer-backdrop hidden" aria-hidden="true"></div>
+  <aside
+    id="auditDrawer"
+    class="audit-drawer hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="auditDrawerTitle"
+    tabindex="-1"
+  >
+    <div class="drawer-header">
+      <div>
+        <h2 id="auditDrawerTitle" class="drawer-title">Audit Log &amp; Data Issues</h2>
+        <p class="muted-sm">Real problems, missing records, revisions, and unconfirmed assumptions.</p>
+      </div>
+      <button id="closeAuditBtn" class="icon-btn" type="button" aria-label="Close audit drawer">×</button>
+    </div>
+
+    <div class="drawer-filters" role="tablist" aria-label="Filter audit issues by severity">
+      <button class="filter-pill active" type="button" data-filter="all">All</button>
+      <button class="filter-pill" type="button" data-filter="error">Conflicts &amp; Missing</button>
+      <button class="filter-pill" type="button" data-filter="warning">Unconfirmed &amp; Warnings</button>
+      <button class="filter-pill" type="button" data-filter="info">Notes</button>
+    </div>
+
+    <div class="drawer-body">
+      <div id="drawerIssuesList" class="issues-list"></div>
+
+      <div id="drawerRejectedSection" class="drawer-subsection hidden">
+        <h3 class="subsection-title">Quarantined / Unreadable Records</h3>
+        <div id="drawerRejectedList" class="issues-list"></div>
+      </div>
+
+      <div class="drawer-subsection">
+        <h3 class="subsection-title">Facts vs. Assumptions</h3>
+        <div id="factsVsAssumptions" class="facts-grid"></div>
+      </div>
+    </div>
+  </aside>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
